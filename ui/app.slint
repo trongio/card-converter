@@ -81,6 +81,9 @@ component CopyValue inherits Rectangle {
 component Tile inherits Rectangle {
     in property <string> label;
     in property <string> value;
+    in property <string> copy-text;
+    in property <string> copied-text;
+    in property <bool> just-copied;
     callback copy(string);
     border-radius: 6px;
     background: Palette.background;
@@ -108,6 +111,13 @@ component Tile inherits Rectangle {
             Rectangle {
                 horizontal-stretch: 1;
             }
+            Button {
+                text: root.just-copied ? root.copied-text : root.copy-text;
+                enabled: root.value != "";
+                clicked => {
+                    root.copy(root.value);
+                }
+            }
         }
     }
 }
@@ -124,6 +134,8 @@ export component AppWindow inherits Window {
     in property <StatusKind> status-kind;
     in property <[Row]> history;
     in property <bool> copied;
+    // the value last copied, so only its button shows the check mark
+    in property <string> copied-value;
     in property <bool> flash;
     // 0 follows the system, 1 dark, 2 light
     in property <int> scheme;
@@ -267,7 +279,7 @@ export component AppWindow inherits Window {
                     VerticalLayout {
                         alignment: center;
                         Button {
-                            text: root.copied ? s.copied : s.copy;
+                            text: root.copied && root.copied-value == root.big ? s.copied : s.copy;
                             primary: true;
                             enabled: root.has-result;
                             min-width: 140px;
@@ -295,6 +307,9 @@ export component AppWindow inherits Window {
                     for f in root.fields: Tile {
                         label: f.label;
                         value: root.has-result ? f.value : "";
+                        copy-text: s.copy;
+                        copied-text: s.copied;
+                        just-copied: root.copied && root.has-result && root.copied-value == f.value;
                         horizontal-stretch: 1;
                         copy(v) => {
                             root.copy(v);

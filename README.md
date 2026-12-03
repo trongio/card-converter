@@ -16,7 +16,7 @@
 
 1. გახსენით პროგრამა. ველი „USB რიდერის ნომერი“ ყოველთვის აქტიურია.
 2. მიადეთ ბარათი რიდერს. რიდერი აკრეფს ნომერს და დააჭერს Enter-ს.
-3. დიდი ციფრებით გამოჩნდება **კონტროლერის ნომერი** და ავტომატურად დაკოპირდება ბუფერში (Ctrl+V-ით ჩასვით კონტროლერის პროგრამაში). ქვემოთ ჩანს რიდერის ნომერი, HEX, ობიექტის კოდი და ბარათის ნომერი. ნებისმიერ მნიშვნელობაზე დაჭერა მას აკოპირებს.
+3. დიდი ციფრებით გამოჩნდება **კონტროლერის ნომერი** და ავტომატურად დაკოპირდება ბუფერში (Ctrl+V-ით ჩასვით კონტროლერის პროგრამაში). ქვემოთ ჩანს რიდერის ნომერი, HEX, ობიექტის კოდი და ბარათის ნომერი. თითოეულს აქვს ღილაკი „კოპირება“.
 4. ნომრის ხელით აკრეფაც შეიძლება: აკრიფეთ და დააჭირეთ Enter-ს.
 5. **საპირისპირო მიმართულება**: ქვედა ველში ჩაწერეთ კონტროლერის ნომერი (მაგ. `9207192`) ან HEX (მაგ. `8C7D98`) და დააჭირეთ Enter-ს ან ღილაკს „გადაყვანა“. მიიღებთ ნომერს, რომელსაც USB რიდერი აკრეფდა. თუ HEX მხოლოდ ციფრებისგან შედგება, დაუწერეთ `0x` (მაგ. `0x123456`), თორემ ათობითად წაიკითხება.
 6. **ისტორია**: ამ სესიის ყველა გადაყვანა სიაშია (უახლესი ზემოთ). ნომერზე დაჭერა მას აკოპირებს. „CSV ექსპორტი“ ინახავს სიას ფაილად, რომელიც Excel-ში იხსნება (Windows-ზე გეკითხებათ სად შეინახოს, Linux-ზე ინახება საქაღალდეში Documents). პროგრამის დახურვისას ისტორია იშლება.
@@ -72,7 +72,7 @@ Card number converter: turns the number a USB RFID reader types into the number 
 
 1. Open the program. The "USB reader number" field always has focus.
 2. Hold a card to the reader. The reader types the number and presses Enter.
-3. The **controller number** appears in large digits and is copied to the clipboard automatically (paste with Ctrl+V into the controller software). Reader number, hex, facility code and card number are shown below it. Click any value to copy it.
+3. The **controller number** appears in large digits and is copied to the clipboard automatically (paste with Ctrl+V into the controller software). Reader number, hex, facility code and card number are shown below it. Each has its own Copy button.
 4. You can also type a number by hand and press Enter.
 5. **Reverse direction**: type a controller number (e.g. `9207192`) or hex (e.g. `8C7D98`) into the lower field and press Enter or "Convert". You get the number the USB reader would type. A hex value made of digits only needs the `0x` prefix (e.g. `0x123456`), otherwise it is read as decimal.
 6. **History**: every conversion of this session is listed, newest first. Click a number to copy it. "Export CSV" saves the list as a file that opens in Excel (Windows asks where to save it, Linux saves it in Documents). The history is cleared when the program closes.

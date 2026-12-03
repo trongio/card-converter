@@ -216,6 +216,7 @@ fn copy(ui: &AppWindow, st: &Shared, text: &str) {
                 s.copy_gen += 1;
                 s.copy_gen
             };
+            ui.set_copied_value(text.into());
             ui.set_copied(true);
             let (ui, st) = (ui.as_weak(), st.clone());
             Timer::single_shot(Duration::from_millis(1500), move || {

@@ -15,6 +15,11 @@ use slint::{ComponentHandle, ModelRc, SharedString, Timer, VecModel};
 
 slint::include_modules!();
 
+/// How long the success state (green border, "copied" chip) stays.
+const OK_FOR: Duration = Duration::from_millis(2500);
+/// How long a copy button shows its check mark.
+const COPIED_FOR: Duration = Duration::from_millis(1500);
+
 /// One conversion in the session history.
 #[derive(Clone, Debug)]
 struct Entry {
@@ -26,6 +31,16 @@ struct Entry {
 }
 
 impl Entry {
+    fn forward(input: &str) -> Result<Entry, card::Error> {
+        let (card, warns) = card::from_reader(input)?;
+        Ok(Entry { at: chrono::Local::now(), reverse: false, input: input.trim().into(), card, warns })
+    }
+
+    fn reverse(input: &str) -> Result<Entry, card::Error> {
+        let card = card::from_controller(input)?;
+        Ok(Entry { at: chrono::Local::now(), reverse: true, input: input.trim().into(), card, warns: vec![] })
+    }
+
     /// What the reader typed (forward) or would type (reverse).
     fn reader_text(&self) -> String {
         if self.reverse {
@@ -45,11 +60,11 @@ impl Entry {
     }
 }
 
-/// Status line, kept as data so it can be re-rendered in the other language.
+/// Status chip, kept as data so it can be re-rendered in the other language.
 #[derive(Clone, Debug)]
 enum Status {
     Waiting,
-    Copied(String),
+    Copied,
     NotCopied,
     ClipboardFailed(String),
     Error(card::Error),
@@ -60,10 +75,15 @@ enum Status {
 struct State {
     lang: Lang,
     history: Vec<Entry>,
+    /// Live result while a number is being typed; not saved or copied yet.
+    preview: Option<Entry>,
     status: Status,
+    /// Invalid input in the scan field, shown under it.
+    input_error: Option<card::Error>,
     clipboard: Option<arboard::Clipboard>,
     copy_gen: u64,
     flash_gen: u64,
+    ok_gen: u64,
 }
 
 type Shared = Rc<RefCell<State>>;
@@ -73,10 +93,13 @@ fn main() -> Result<(), slint::PlatformError> {
     let state: Shared = Rc::new(RefCell::new(State {
         lang: load_lang(),
         history: Vec::new(),
+        preview: None,
         status: Status::Waiting,
+        input_error: None,
         clipboard: None,
         copy_gen: 0,
         flash_gen: 0,
+        ok_gen: 0,
     }));
 
     // CARD_CONVERTER_THEME=dark|light overrides the system colour scheme.
@@ -90,15 +113,28 @@ fn main() -> Result<(), slint::PlatformError> {
         let (ui, st) = (ui.as_weak(), state.clone());
         move |text| {
             let ui = ui.unwrap();
-            match card::from_reader(&text) {
-                Err(card::Error::Empty) => {}
-                Err(e) => set_status(&ui, &st, Status::Error(e)),
-                Ok((card, warns)) => add(
-                    &ui,
-                    &st,
-                    Entry { at: chrono::Local::now(), reverse: false, input: text.trim().into(), card, warns },
-                ),
+            st.borrow_mut().preview = None;
+            match Entry::forward(&text) {
+                Err(card::Error::Empty) => render(&ui, &st),
+                Err(e) => {
+                    st.borrow_mut().input_error = Some(e);
+                    render(&ui, &st);
+                }
+                Ok(e) => add(&ui, &st, e),
             }
+        }
+    });
+
+    // Live conversion while typing in the scan field.
+    ui.on_scan_edited({
+        let (ui, st) = (ui.as_weak(), state.clone());
+        move |text| {
+            {
+                let mut s = st.borrow_mut();
+                s.input_error = None;
+                s.preview = Entry::forward(&text).ok();
+            }
+            render(&ui.unwrap(), &st);
         }
     });
 
@@ -106,18 +142,31 @@ fn main() -> Result<(), slint::PlatformError> {
         let (ui, st) = (ui.as_weak(), state.clone());
         move |text| {
             let ui = ui.unwrap();
-            match card::from_controller(&text) {
-                Err(card::Error::Empty) => false,
-                Err(e) => {
-                    set_status(&ui, &st, Status::Error(e));
+            st.borrow_mut().preview = None;
+            match Entry::reverse(&text) {
+                Err(card::Error::Empty) => {
+                    render(&ui, &st);
                     false
                 }
-                Ok(card) => {
-                    let e = Entry { at: chrono::Local::now(), reverse: true, input: text.trim().into(), card, warns: vec![] };
+                Err(e) => {
+                    st.borrow_mut().status = Status::Error(e);
+                    render(&ui, &st);
+                    false
+                }
+                Ok(e) => {
                     add(&ui, &st, e);
                     true
                 }
             }
+        }
+    });
+
+    // Live conversion while typing in the reverse field.
+    ui.on_reverse_edited({
+        let (ui, st) = (ui.as_weak(), state.clone());
+        move |text| {
+            st.borrow_mut().preview = Entry::reverse(&text).ok();
+            render(&ui.unwrap(), &st);
         }
     });
 
@@ -142,6 +191,7 @@ fn main() -> Result<(), slint::PlatformError> {
             {
                 let mut s = st.borrow_mut();
                 s.history.clear();
+                s.preview = None;
                 s.status = Status::Waiting;
             }
             render(&ui.unwrap(), &st);
@@ -152,12 +202,14 @@ fn main() -> Result<(), slint::PlatformError> {
         let (ui, st) = (ui.as_weak(), state.clone());
         move || {
             let ui = ui.unwrap();
-            let status = match export_csv(&st.borrow().history) {
+            let result = export_csv(&st.borrow().history);
+            let status = match result {
                 Ok(Some(path)) => Status::Saved(path.display().to_string()),
                 Ok(None) => return,
                 Err(e) => Status::ExportFailed(e),
             };
-            set_status(&ui, &st, status);
+            st.borrow_mut().status = status;
+            render(&ui, &st);
         }
     });
 
@@ -165,32 +217,54 @@ fn main() -> Result<(), slint::PlatformError> {
     ui.run()
 }
 
+/// Commits a conversion: history, clipboard, success flash.
 fn add(ui: &AppWindow, st: &Shared, e: Entry) {
     let ok = e.warns.is_empty();
     let primary = e.primary();
-    st.borrow_mut().history.push(e);
+    {
+        let mut s = st.borrow_mut();
+        s.history.push(e);
+        s.input_error = None;
+    }
     if ok {
         copy(ui, st, &primary);
+        ok_pulse(ui, st);
+        flash(ui, st);
     } else {
         st.borrow_mut().status = Status::NotCopied;
     }
     render(ui, st);
-    flash(ui, st);
 }
 
-/// Briefly highlights the result card and the new history row.
+/// Next generation of a timer-reset counter.
+fn bump(counter: &mut u64) -> u64 {
+    *counter += 1;
+    *counter
+}
+
+/// Briefly tints the result card and the new history row.
 fn flash(ui: &AppWindow, st: &Shared) {
-    let gen = {
-        let mut s = st.borrow_mut();
-        s.flash_gen += 1;
-        s.flash_gen
-    };
+    let gen = bump(&mut st.borrow_mut().flash_gen);
     ui.set_flash(true);
     let (ui, st) = (ui.as_weak(), st.clone());
     Timer::single_shot(Duration::from_millis(140), move || {
         if st.borrow().flash_gen == gen {
             if let Some(ui) = ui.upgrade() {
                 ui.set_flash(false);
+            }
+        }
+    });
+}
+
+/// Green card border for a while after a successful scan.
+fn ok_pulse(ui: &AppWindow, st: &Shared) {
+    let gen = bump(&mut st.borrow_mut().ok_gen);
+    ui.set_ok_pulse(true);
+    let (ui, st) = (ui.as_weak(), st.clone());
+    Timer::single_shot(OK_FOR, move || {
+        if st.borrow().ok_gen == gen {
+            if let Some(ui) = ui.upgrade() {
+                ui.set_ok_pulse(false);
             }
         }
     });
@@ -207,31 +281,35 @@ fn copy(ui: &AppWindow, st: &Shared, text: &str) {
             None => Err("no clipboard".into()),
         }
     };
+    let gen = bump(&mut st.borrow_mut().copy_gen);
     match result {
-        Err(e) => set_status(ui, st, Status::ClipboardFailed(e)),
+        Err(e) => st.borrow_mut().status = Status::ClipboardFailed(e),
         Ok(()) => {
-            set_status(ui, st, Status::Copied(text.into()));
-            let gen = {
-                let mut s = st.borrow_mut();
-                s.copy_gen += 1;
-                s.copy_gen
-            };
+            st.borrow_mut().status = Status::Copied;
             ui.set_copied_value(text.into());
             ui.set_copied(true);
-            let (ui, st) = (ui.as_weak(), st.clone());
-            Timer::single_shot(Duration::from_millis(1500), move || {
-                if st.borrow().copy_gen == gen {
-                    if let Some(ui) = ui.upgrade() {
+            let (ui_w, st_c) = (ui.as_weak(), st.clone());
+            Timer::single_shot(COPIED_FOR, move || {
+                if st_c.borrow().copy_gen == gen {
+                    if let Some(ui) = ui_w.upgrade() {
                         ui.set_copied(false);
+                    }
+                }
+            });
+            // The chip goes back to "waiting" after a while.
+            let (ui_w, st_c) = (ui.as_weak(), st.clone());
+            Timer::single_shot(OK_FOR, move || {
+                let mut s = st_c.borrow_mut();
+                if s.copy_gen == gen && matches!(s.status, Status::Copied) {
+                    s.status = Status::Waiting;
+                    drop(s);
+                    if let Some(ui) = ui_w.upgrade() {
+                        render_status(&ui, &st_c.borrow());
                     }
                 }
             });
         }
     }
-}
-
-fn set_status(ui: &AppWindow, st: &Shared, status: Status) {
-    st.borrow_mut().status = status;
     render_status(ui, &st.borrow());
 }
 
@@ -239,23 +317,28 @@ fn fill(template: &str, arg: &str) -> String {
     template.replacen("{}", arg, 1)
 }
 
+fn error_key(e: card::Error) -> &'static str {
+    match e {
+        card::Error::NotDigits => "errNotDigits",
+        card::Error::TooLong => "errTooLong",
+        card::Error::OutOfRange => "errOutOfRange",
+        card::Error::BadNumber | card::Error::Empty => "errBadNumber",
+    }
+}
+
 fn render_status(ui: &AppWindow, s: &State) {
     let l = s.lang;
-    let (text, kind) = match &s.status {
-        Status::Waiting => (l.t("waiting").to_string(), StatusKind::Neutral),
-        Status::Copied(v) => (fill(l.t("copied"), v), StatusKind::Ok),
-        Status::NotCopied => (l.t("notCopied").to_string(), StatusKind::Warn),
-        Status::ClipboardFailed(e) => (fill(l.t("clipboardFailed"), e), StatusKind::Error),
-        Status::Saved(p) => (fill(l.t("saved"), p), StatusKind::Ok),
-        Status::ExportFailed(e) => (fill(l.t("exportFailed"), e), StatusKind::Error),
-        Status::Error(e) => {
-            let key = match e {
-                card::Error::NotDigits => "errNotDigits",
-                card::Error::TooLong => "errTooLong",
-                card::Error::OutOfRange => "errOutOfRange",
-                card::Error::BadNumber | card::Error::Empty => "errBadNumber",
-            };
-            (l.t(key).to_string(), StatusKind::Error)
+    let (text, kind) = if s.preview.is_some() {
+        (l.t("preview").to_string(), StatusKind::Neutral)
+    } else {
+        match &s.status {
+            Status::Waiting => (l.t("waiting").to_string(), StatusKind::Neutral),
+            Status::Copied => (l.t("copiedShort").to_string(), StatusKind::Ok),
+            Status::NotCopied => (l.t("notCopied").to_string(), StatusKind::Warn),
+            Status::ClipboardFailed(e) => (fill(l.t("clipboardFailed"), e), StatusKind::Error),
+            Status::Saved(p) => (fill(l.t("saved"), p), StatusKind::Ok),
+            Status::ExportFailed(e) => (fill(l.t("exportFailed"), e), StatusKind::Error),
+            Status::Error(e) => (l.t(error_key(*e)).to_string(), StatusKind::Error),
         }
     };
     ui.set_status(text.into());
@@ -266,13 +349,29 @@ fn field(l: Lang, key: &str, value: String) -> Field {
     Field { label: l.t(key).into(), value: value.into() }
 }
 
+fn warn_text(l: Lang, warns: &[Warning]) -> String {
+    warns
+        .iter()
+        .map(|w| match w {
+            Warning::Short => l.t("warnShort"),
+            Warning::FacilityRange => l.t("warnFacility"),
+            Warning::CardRange => l.t("warnCard"),
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
 fn render(ui: &AppWindow, st: &Shared) {
     let s = st.borrow();
     let l = s.lang;
     ui.set_s(l.strings());
     render_status(ui, &s);
+    ui.set_input_error(s.input_error.map(|e| l.t(error_key(e))).unwrap_or("").into());
 
-    match s.history.last() {
+    // While typing, show the live result. A short number is normal mid-way
+    // through typing, so that warning waits for Enter.
+    let preview = s.preview.as_ref();
+    match preview.or(s.history.last()) {
         None => {
             ui.set_has_result(false);
             ui.set_has_warn(false);
@@ -298,18 +397,13 @@ fn render(ui: &AppWindow, st: &Shared) {
                 field(l, "card", c.number.to_string()),
             ];
             ui.set_fields(ModelRc::new(VecModel::from(fields)));
-            ui.set_has_warn(!e.warns.is_empty());
-            let warn = e
-                .warns
-                .iter()
-                .map(|w| match w {
-                    Warning::Short => l.t("warnShort"),
-                    Warning::FacilityRange => l.t("warnFacility"),
-                    Warning::CardRange => l.t("warnCard"),
-                })
-                .collect::<Vec<_>>()
-                .join("\n");
-            ui.set_warn_text(warn.into());
+            let warns: Vec<Warning> = if preview.is_some() {
+                e.warns.iter().copied().filter(|w| *w != Warning::Short).collect()
+            } else {
+                e.warns.clone()
+            };
+            ui.set_has_warn(!warns.is_empty());
+            ui.set_warn_text(warn_text(l, &warns).into());
         }
     }
 
@@ -434,5 +528,12 @@ mod tests {
             2026-12-03 09:05:07,controller_to_reader,7062008,4649528,46F238,70,62008,\r\n\
             2026-12-03 09:05:07,reader_to_controller,123,123,00007B,0,123,fewer_than_6_digits\r\n";
         assert_eq!(csv(&h), want);
+    }
+
+    #[test]
+    fn live_entries() {
+        assert_eq!(Entry::forward("14032152").unwrap().primary(), "9207192");
+        assert_eq!(Entry::reverse("8C7D98").unwrap().primary(), "14032152");
+        assert!(Entry::forward("14a").is_err());
     }
 }

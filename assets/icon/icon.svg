@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="1" x2="1" y2="0">
+      <stop offset="0" stop-color="#0A4C91"/>
+      <stop offset="1" stop-color="#3EA0F5"/>
+    </linearGradient>
+    <linearGradient id="card" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FFFFFF"/>
+      <stop offset="1" stop-color="#D9E9FA"/>
+    </linearGradient>
+    <linearGradient id="chip" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#FFD873"/>
+      <stop offset="1" stop-color="#E9A825"/>
+    </linearGradient>
+  </defs>
+  <rect x="8" y="8" width="240" height="240" rx="56" fill="url(#bg)"/>
+  <rect x="8" y="8" width="240" height="120" rx="56" fill="#FFFFFF" opacity="0.06"/>
+  <g transform="rotate(-10 104 136)">
+    <rect x="30" y="84" width="136" height="92" rx="14" fill="#06305E" opacity="0.25" transform="translate(4 6)"/>
+    <rect x="30" y="84" width="136" height="92" rx="14" fill="url(#card)"/>
+    <rect x="48" y="104" width="32" height="25" rx="6" fill="url(#chip)"/>
+    <path d="M48 116.5 H80 M64 104 V129" stroke="#C98A12" stroke-width="2" opacity="0.6"/>
+    <rect x="48" y="148" width="58" height="9" rx="4.5" fill="#0B5CAD"/>
+    <rect x="112" y="148" width="34" height="9" rx="4.5" fill="#9CC3EA"/>
+  </g>
+  <g fill="none" stroke="#FFFFFF" stroke-linecap="round" stroke-width="13">
+    <path d="M180.1 97.7 A30 30 0 0 1 180.1 142.3"/>
+    <path d="M193.5 82.8 A50 50 0 0 1 193.5 157.2"/>
+    <path d="M206.8 68.0 A70 70 0 0 1 206.8 172.0"/>
+  </g>
+</svg>

@@ -21,6 +21,7 @@ rfd = { version = "0.18", default-features = false }
 
 [build-dependencies]
 slint-build = "1.19"
+winresource = "0.1"
 
 [features]
 # Optional GPU renderer (OpenGL). The default build needs no GPU driver.

@@ -1,3 +1,5 @@
+<img src="assets/icon/icon-256.png" width="96" align="right" alt="">
+
 # card-converter
 
 [ქართული](#ქართული) | [English](#english)
@@ -5,6 +7,10 @@
 | Dark | Light |
 |---|---|
 | ![dark](docs/screenshot-dark.png) | ![light](docs/screenshot-light.png) |
+
+Live result while typing:
+
+![live typing](docs/screenshot-live.png)
 
 ---
 
@@ -17,7 +23,7 @@
 1. გახსენით პროგრამა. ველი „USB რიდერის ნომერი“ ყოველთვის აქტიურია.
 2. მიადეთ ბარათი რიდერს. რიდერი აკრეფს ნომერს და დააჭერს Enter-ს.
 3. დიდი ციფრებით გამოჩნდება **კონტროლერის ნომერი** და ავტომატურად დაკოპირდება ბუფერში (Ctrl+V-ით ჩასვით კონტროლერის პროგრამაში). ქვემოთ ჩანს რიდერის ნომერი, HEX, ობიექტის კოდი და ბარათის ნომერი. თითოეულს აქვს ღილაკი „კოპირება“.
-4. ნომრის ხელით აკრეფაც შეიძლება: აკრიფეთ და დააჭირეთ Enter-ს.
+4. ნომრის ხელით აკრეფაც შეიძლება: შედეგი ჩანს აკრეფისთანავე, Enter კი მას ისტორიაში ინახავს და აკოპირებს. საპირისპირო ველიც აკრეფისთანავე გადაჰყავს.
 5. **საპირისპირო მიმართულება**: ქვედა ველში ჩაწერეთ კონტროლერის ნომერი (მაგ. `9207192`) ან HEX (მაგ. `8C7D98`) და დააჭირეთ Enter-ს ან ღილაკს „გადაყვანა“. მიიღებთ ნომერს, რომელსაც USB რიდერი აკრეფდა. თუ HEX მხოლოდ ციფრებისგან შედგება, დაუწერეთ `0x` (მაგ. `0x123456`), თორემ ათობითად წაიკითხება.
 6. **ისტორია**: ამ სესიის ყველა გადაყვანა სიაშია (უახლესი ზემოთ). ნომერზე დაჭერა მას აკოპირებს. „CSV ექსპორტი“ ინახავს სიას ფაილად, რომელიც Excel-ში იხსნება (Windows-ზე გეკითხებათ სად შეინახოს, Linux-ზე ინახება საქაღალდეში Documents). პროგრამის დახურვისას ისტორია იშლება.
 7. ენა: ზედა მარჯვენა ღილაკი (English / ქართული). არჩევანი დაიმახსოვრება.
@@ -73,7 +79,7 @@ Card number converter: turns the number a USB RFID reader types into the number 
 1. Open the program. The "USB reader number" field always has focus.
 2. Hold a card to the reader. The reader types the number and presses Enter.
 3. The **controller number** appears in large digits and is copied to the clipboard automatically (paste with Ctrl+V into the controller software). Reader number, hex, facility code and card number are shown below it. Each has its own Copy button.
-4. You can also type a number by hand and press Enter.
+4. You can also type a number by hand: the result updates live while you type, and Enter saves it to the history and copies it. The reverse field converts live too.
 5. **Reverse direction**: type a controller number (e.g. `9207192`) or hex (e.g. `8C7D98`) into the lower field and press Enter or "Convert". You get the number the USB reader would type. A hex value made of digits only needs the `0x` prefix (e.g. `0x123456`), otherwise it is read as decimal.
 6. **History**: every conversion of this session is listed, newest first. Click a number to copy it. "Export CSV" saves the list as a file that opens in Excel (Windows asks where to save it, Linux saves it in Documents). The history is cleared when the program closes.
 7. Language: the top right button (English / ქართული). The choice is remembered.
@@ -141,7 +147,8 @@ Releases: pushing a tag `v*` runs `.github/workflows/build.yml`, which tests, bu
 - `src/card.rs`: the conversion and its tests (field vectors, bounds, reverse).
 - `src/main.rs`: app logic, clipboard, history, CSV; `src/i18n.rs`: Georgian and English text.
 - `ui/app.slint`: the window.
-- `assets/fonts/`: the embedded fonts; `tools/make-fonts.py` rebuilds them (`uv run tools/make-fonts.py`).
+- `assets/fonts/`: the embedded fonts; `tools/make-fonts.py` rebuilds them (`uv run tools/make-fonts.py /usr/share/fonts/truetype/noto path/to/fa-solid-900.woff2`).
+- `assets/icon/`: the app icon (window, taskbar, and embedded in the `.exe` by `build.rs`).
 
 ### Size
 
@@ -150,4 +157,6 @@ About 8 MB on Windows and 10 MB on Linux. Roughly half of that is the Unicode li
 ### Licences
 
 - Fonts: "Card Sans" (Noto Sans and Noto Sans Georgian, with arrows from Noto Sans Symbols) and "Card Mono" (Noto Sans Mono), subset and renamed, SIL Open Font License 1.1, see `assets/fonts/OFL.txt`. They are embedded so Georgian renders on any Windows PC.
+- Icons: [Font Awesome Free](https://fontawesome.com) 7.3.1 solid, subset into "Card Icons" (font: SIL OFL 1.1, renamed because "Font Awesome" is a Reserved Font Name; icons: CC BY 4.0), see `assets/fonts/FontAwesome-LICENSE.txt`.
+- App icon: own artwork in `assets/icon/` (rebuild with `uv run tools/make-icon.py`).
 - The UI uses [Slint](https://slint.dev) under its Royalty-free Desktop licence, which asks for the "Made with Slint" attribution shown in the window footer.

@@ -1,0 +1,481 @@
+import { Button, LineEdit, ListView, Palette } from "std-widgets.slint";
+
+import "../assets/fonts/CardSans-Regular.ttf";
+import "../assets/fonts/CardSans-SemiBold.ttf";
+import "../assets/fonts/CardMono-SemiBold.ttf";
+
+export struct Strings {
+    title: string,
+    subtitle: string,
+    lang-button: string,
+    scan-label: string,
+    scan-hint: string,
+    copy: string,
+    copied: string,
+    reverse-label: string,
+    reverse-hint: string,
+    convert: string,
+    history: string,
+    history-empty: string,
+    export-csv: string,
+    clear: string,
+    click-to-copy: string,
+    check: string,
+}
+
+export struct Field {
+    label: string,
+    value: string,
+}
+
+export struct Row {
+    time: string,
+    reader: string,
+    controller: string,
+    hex: string,
+    fc: string,
+    reverse: bool,
+    warn: bool,
+}
+
+// Status line kinds.
+export enum StatusKind { neutral, ok, warn, error }
+
+global Colors {
+    out property <bool> dark: Palette.color-scheme == ColorScheme.dark;
+    out property <color> muted: Palette.foreground.transparentize(45%);
+    out property <color> ok: dark ? #6ccb5f : #0f7b0f;
+    out property <color> warn: dark ? #fce100 : #9d5d00;
+    out property <color> error: dark ? #ff99a4 : #c42b1c;
+    out property <color> error-bg: dark ? #442726 : #fde7e9;
+    out property <color> card: dark ? #2b2b2b : #ffffff;
+    out property <color> hover: dark ? #ffffff14 : #0000000a;
+}
+
+// A number that copies itself when clicked.
+component CopyValue inherits Rectangle {
+    in property <string> value;
+    in property <length> size: 15px;
+    in property <color> text-color: Palette.foreground;
+    callback copy(string);
+    border-radius: 4px;
+    background: ta.has-hover ? Colors.hover : transparent;
+    min-width: txt.preferred-width + 12px;
+    txt := Text {
+        x: 6px;
+        text: root.value;
+        font-family: "Card Mono";
+        font-weight: 600;
+        font-size: root.size;
+        color: root.text-color;
+        vertical-alignment: center;
+    }
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            root.copy(root.value);
+        }
+    }
+}
+
+component Tile inherits Rectangle {
+    in property <string> label;
+    in property <string> value;
+    callback copy(string);
+    border-radius: 6px;
+    background: Palette.background;
+    border-width: 1px;
+    border-color: Palette.border;
+    VerticalLayout {
+        padding: 8px;
+        padding-left: 10px;
+        spacing: 0px;
+        Text {
+            text: root.label;
+            font-size: 12px;
+            color: Colors.muted;
+            overflow: elide;
+        }
+        HorizontalLayout {
+            CopyValue {
+                value: root.value;
+                size: 18px;
+                height: 28px;
+                copy(v) => {
+                    root.copy(v);
+                }
+            }
+            Rectangle {
+                horizontal-stretch: 1;
+            }
+        }
+    }
+}
+
+export component AppWindow inherits Window {
+    in property <Strings> s;
+    in property <bool> has-result;
+    in property <string> big-caption;
+    in property <string> big;
+    in property <bool> has-warn;
+    in property <string> warn-text;
+    in property <[Field]> fields;
+    in property <string> status;
+    in property <StatusKind> status-kind;
+    in property <[Row]> history;
+    in property <bool> copied;
+    in property <bool> flash;
+    // 0 follows the system, 1 dark, 2 light
+    in property <int> scheme;
+
+    callback scan-submitted(string);
+    callback reverse-submitted(string) -> bool;
+    callback copy(string);
+    callback toggle-lang();
+    callback export-csv();
+    callback clear-history();
+
+    title: s.title;
+    preferred-width: 880px;
+    preferred-height: 720px;
+    min-width: 720px;
+    min-height: 600px;
+    default-font-family: "Card Sans";
+    default-font-size: 14px;
+    background: Palette.background;
+    forward-focus: scan;
+
+    changed scheme => {
+        if (scheme == 1) {
+            Palette.color-scheme = ColorScheme.dark;
+        } else if (scheme == 2) {
+            Palette.color-scheme = ColorScheme.light;
+        }
+    }
+
+    // The scan field keeps the focus, so a reader scan is never lost. The
+    // reverse field may hold it while the user types there.
+    Timer {
+        interval: 300ms;
+        running: true;
+        triggered => {
+            if (!scan.has-focus && !rev.has-focus) {
+                scan.focus();
+            }
+        }
+    }
+
+    VerticalLayout {
+        padding: 18px;
+        padding-bottom: 8px;
+        spacing: 10px;
+
+        // Header
+        HorizontalLayout {
+            spacing: 12px;
+            Text {
+                text: s.title;
+                font-size: 22px;
+                font-weight: 600;
+                vertical-alignment: center;
+            }
+            Text {
+                text: s.subtitle;
+                color: Colors.muted;
+                vertical-alignment: center;
+            }
+            Rectangle {
+                horizontal-stretch: 1;
+            }
+            VerticalLayout {
+                alignment: center;
+                Button {
+                    text: s.lang-button;
+                    clicked => {
+                        root.toggle-lang();
+                        scan.focus();
+                    }
+                }
+            }
+        }
+
+        // Scan input
+        VerticalLayout {
+            spacing: 4px;
+            Text {
+                text: s.scan-label;
+                font-weight: 600;
+            }
+            scan := LineEdit {
+                placeholder-text: s.scan-hint;
+                font-size: 18px;
+                height: 42px;
+                accepted(t) => {
+                    root.scan-submitted(t);
+                    self.text = "";
+                }
+            }
+        }
+
+        // Result card
+        Rectangle {
+            border-radius: 10px;
+            background: Colors.card;
+            border-width: 1px;
+            border-color: root.has-warn ? Colors.error : Palette.border;
+            drop-shadow-blur: 8px;
+            drop-shadow-color: #00000020;
+            drop-shadow-offset-y: 2px;
+
+            glow := Rectangle {
+                border-radius: parent.border-radius;
+                background: Palette.accent-background;
+                opacity: 0;
+                states [
+                    flashing when root.flash: {
+                        opacity: 0.22;
+                        out {
+                            animate opacity { duration: 700ms; easing: ease-out; }
+                        }
+                    }
+                ]
+            }
+
+            VerticalLayout {
+                padding: 14px;
+                padding-left: 18px;
+                padding-right: 18px;
+                spacing: 8px;
+                Text {
+                    text: root.big-caption;
+                    color: Colors.muted;
+                    font-size: 13px;
+                }
+                HorizontalLayout {
+                    spacing: 12px;
+                    Text {
+                        text: root.has-result ? root.big : "0000000";
+                        font-family: "Card Mono";
+                        font-weight: 600;
+                        font-size: 56px;
+                        color: !root.has-result ? Palette.foreground.transparentize(85%) : root.has-warn ? Colors.error : Palette.accent-background;
+                        vertical-alignment: center;
+                    }
+                    Rectangle {
+                        horizontal-stretch: 1;
+                    }
+                    VerticalLayout {
+                        alignment: center;
+                        Button {
+                            text: root.copied ? s.copied : s.copy;
+                            primary: true;
+                            enabled: root.has-result;
+                            min-width: 140px;
+                            clicked => {
+                                root.copy(root.big);
+                                scan.focus();
+                            }
+                        }
+                    }
+                }
+                if root.has-warn: Rectangle {
+                    border-radius: 6px;
+                    background: Colors.error-bg;
+                    HorizontalLayout {
+                        padding: 10px;
+                        Text {
+                            text: root.warn-text;
+                            color: Colors.error;
+                            wrap: word-wrap;
+                        }
+                    }
+                }
+                HorizontalLayout {
+                    spacing: 10px;
+                    for f in root.fields: Tile {
+                        label: f.label;
+                        value: root.has-result ? f.value : "";
+                        horizontal-stretch: 1;
+                        copy(v) => {
+                            root.copy(v);
+                            scan.focus();
+                        }
+                    }
+                }
+            }
+        }
+
+        // Status line
+        Text {
+            text: root.status;
+            wrap: word-wrap;
+            color: root.status-kind == StatusKind.ok ? Colors.ok
+                : root.status-kind == StatusKind.warn ? Colors.warn
+                : root.status-kind == StatusKind.error ? Colors.error
+                : Colors.muted;
+        }
+
+        // Reverse
+        VerticalLayout {
+            spacing: 4px;
+            Text {
+                text: s.reverse-label;
+                font-weight: 600;
+            }
+            HorizontalLayout {
+                spacing: 8px;
+                rev := LineEdit {
+                    placeholder-text: s.reverse-hint;
+                    accepted(t) => {
+                        if (root.reverse-submitted(t)) {
+                            self.text = "";
+                            scan.focus();
+                        }
+                    }
+                }
+                Button {
+                    text: s.convert;
+                    clicked => {
+                        if (root.reverse-submitted(rev.text)) {
+                            rev.text = "";
+                        }
+                        scan.focus();
+                    }
+                }
+            }
+        }
+
+        Rectangle {
+            height: 1px;
+            background: Palette.border;
+        }
+
+        // History header
+        HorizontalLayout {
+            spacing: 8px;
+            VerticalLayout {
+                alignment: center;
+                Text {
+                    text: root.history.length > 0 ? s.history + " (" + root.history.length + ")" : s.history;
+                    font-size: 16px;
+                    font-weight: 600;
+                }
+            }
+            VerticalLayout {
+                alignment: center;
+                Text {
+                    text: root.history.length > 0 ? s.click-to-copy : "";
+                    color: Colors.muted;
+                    font-size: 12px;
+                }
+            }
+            Rectangle {
+                horizontal-stretch: 1;
+            }
+            Button {
+                text: s.export-csv;
+                enabled: root.history.length > 0;
+                clicked => {
+                    root.export-csv();
+                    scan.focus();
+                }
+            }
+            Button {
+                text: s.clear;
+                enabled: root.history.length > 0;
+                clicked => {
+                    root.clear-history();
+                    scan.focus();
+                }
+            }
+        }
+
+        // History list
+        Rectangle {
+            vertical-stretch: 1;
+            min-height: 100px;
+            border-radius: 8px;
+            border-width: 1px;
+            border-color: Palette.border;
+            background: Colors.card;
+            clip: true;
+
+            if root.history.length == 0: Text {
+                text: s.history-empty;
+                color: Colors.muted;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+                wrap: word-wrap;
+            }
+            ListView {
+                for row[i] in root.history: Rectangle {
+                    height: 38px;
+                    background: i == 0 && root.flash ? Palette.accent-background.transparentize(80%) : transparent;
+                    animate background { duration: 500ms; }
+                    HorizontalLayout {
+                        padding-left: 12px;
+                        padding-right: 12px;
+                        spacing: 6px;
+                        Text {
+                            text: row.time;
+                            color: Colors.muted;
+                            font-family: "Card Mono";
+                            vertical-alignment: center;
+                            width: 72px;
+                        }
+                        CopyValue {
+                            value: row.reader;
+                            width: 120px;
+                            copy(v) => { root.copy(v); }
+                        }
+                        Text {
+                            text: row.reverse ? "←" : "→";
+                            color: Colors.muted;
+                            vertical-alignment: center;
+                            width: 18px;
+                            horizontal-alignment: center;
+                        }
+                        CopyValue {
+                            value: row.controller;
+                            text-color: row.warn ? Colors.error : Palette.accent-background;
+                            width: 110px;
+                            copy(v) => { root.copy(v); }
+                        }
+                        CopyValue {
+                            value: row.hex;
+                            width: 96px;
+                            copy(v) => { root.copy(v); }
+                        }
+                        Text {
+                            text: row.fc;
+                            color: Colors.muted;
+                            font-family: "Card Mono";
+                            vertical-alignment: center;
+                            width: 110px;
+                        }
+                        Text {
+                            text: row.warn ? "! " + s.check : "";
+                            color: Colors.error;
+                            vertical-alignment: center;
+                            horizontal-stretch: 1;
+                        }
+                    }
+                    Rectangle {
+                        y: parent.height - 1px;
+                        height: 1px;
+                        background: Palette.border;
+                        opacity: 0.6;
+                    }
+                }
+            }
+        }
+
+        // Attribution required by the Slint royalty-free licence.
+        Text {
+            text: "Made with Slint";
+            font-size: 11px;
+            color: Colors.muted;
+            horizontal-alignment: right;
+        }
+    }
+}

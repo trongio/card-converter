@@ -1,0 +1,34 @@
+[package]
+name = "card-converter"
+version = "0.1.0"
+edition = "2021"
+description = "Converts USB RFID reader numbers to Wiegand 26 door controller numbers and back"
+publish = false
+
+[dependencies]
+slint = { version = "1.19", default-features = false, features = [
+    "std",
+    "compat-1-2",
+    "backend-winit-x11",
+    "renderer-software",
+    "software-renderer-systemfonts",
+] }
+arboard = { version = "3.7", default-features = false }
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
+
+[target.'cfg(windows)'.dependencies]
+rfd = { version = "0.18", default-features = false }
+
+[build-dependencies]
+slint-build = "1.19"
+
+[features]
+# Optional GPU renderer (OpenGL). The default build needs no GPU driver.
+gpu = ["slint/renderer-femtovg"]
+
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true
